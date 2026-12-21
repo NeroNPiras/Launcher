@@ -1,0 +1,64 @@
+name: Build Launcher (shaun-s3-cam)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-pio-launcher-${{ hashFiles('platformio.ini', 'boards/shaun-s3-cam/platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-launcher-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build shaun-s3-cam
+        run: pio run -e shaun-s3-cam
+
+      - name: Stage merged binary
+        run: |
+          mkdir -p dist
+          MERGED=$(find . -maxdepth 4 -type f \( -name "Launcher-shaun-s3-cam*.bin" -o -name "*merged*.bin" \) | head -n 1)
+          if [ -n "$MERGED" ]; then
+            cp "$MERGED" dist/Launcher-shaun-s3-cam.bin
+          else
+            echo "merge.py output not found in expected paths. Files in build dir:"
+            ls -la .pio/build/shaun-s3-cam/
+            exit 1
+          fi
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Launcher-shaun-s3-cam
+          path: dist/Launcher-shaun-s3-cam.bin
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Launcher (shaun-s3-cam)
+          files: dist/Launcher-shaun-s3-cam.bin
+          make_latest: true
